@@ -226,10 +226,13 @@ Version 0.3.0
   and so do **both build steps of `release.yml`**, which call electron-builder directly;
   `test/build-info.test.js` fails if a workflow electron-builder run is not preceded by it.
   A missing file shows `(build time unknown)`.
-- The abbreviation comes from tzdata via `date` in the main process (`/bin/date -r <s> +%Z`
-  on macOS, `date -d @<s> +%Z` on Linux; `src/about-info.js`), because `Intl`'s short
-  names follow the display language (an English-language Mac in Asia/Tokyo gets `GMT+9`).
-  Windows has no tzdata abbreviation, so it uses the `Intl` name.
+- The local time and the abbreviation come from tzdata via **one** `date` call in the main
+  process (`/bin/date -r <s> '+%Y-%m-%d %H:%M %Z'` on macOS, `date -d @<s> ...` on Linux;
+  `src/about-info.js`), because `Intl`'s short names follow the display language (an
+  English-language Mac in Asia/Tokyo gets `GMT+9`). One call keeps the time and the zone
+  consistent even where Node and the C library read `TZ` differently. Windows has no tzdata
+  abbreviation, so it uses Date's local time + the `Intl` name (also the fallback if `date`
+  fails).
 - The text is computed in the main process and passed in the query string; the window has
   no preload and the same locked-down `webPreferences` / navigation blocking as the licenses
   window. Keep it that way.
