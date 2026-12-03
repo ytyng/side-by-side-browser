@@ -25,6 +25,12 @@ const {
 } = require('./url-utils');
 const { parseCli, helpText } = require('./cli');
 const { NOTICES_PATH, readNotices } = require('./notices');
+const { readBuiltAt } = require('./build-info');
+const { versionLine, buildLine } = require('./about-info');
+
+// Read once so the About text stays fixed for this process even if a later
+// `pnpm start` / build in the same tree rewrites the file.
+const BUILT_AT = readBuiltAt();
 
 // Minimum (and initial) height of the chrome band: header (38) + a single-row
 // tab bar (38) + the toolbar row (52). The tab bar can wrap onto more rows, in
@@ -43,6 +49,7 @@ const MAX_CLOSED_TABS = 25;
 
 let mainWindow;
 let licensesWindow = null;
+let aboutWindow = null;
 let chromeView;
 let dividerView;
 let activeTabId = null;
@@ -390,7 +397,9 @@ function buildAppMenu() {
           {
             label: app.name,
             submenu: [
-              { role: 'about' },
+              // Not `role: 'about'`: the standard panel has no room for the build
+              // time line (see showAbout()).
+              { label: `About ${app.name}`, click: () => showAbout() },
               { label: 'Third-Party Licenses', click: () => showThirdPartyLicenses() },
               { type: 'separator' },
               { role: 'services' },
@@ -409,8 +418,8 @@ function buildAppMenu() {
       submenu: [
         { label: 'New Tab', accelerator: 'CmdOrCtrl+T', click: () => openNewTab() },
         { label: 'Reopen Closed Tab', accelerator: 'CmdOrCtrl+Shift+T', click: () => reopenClosedTab() },
-        // Cmd+W in the licenses window closes that window, not a comparison tab.
-        { label: 'Close Tab', accelerator: 'CmdOrCtrl+W', click: () => closeTabOrLicensesWindow() },
+        // Cmd+W in the About / licenses window closes that window, not a comparison tab.
+        { label: 'Close Tab', accelerator: 'CmdOrCtrl+W', click: () => closeTabOrAuxWindow() },
         { type: 'separator' },
         // Close Window moves to Cmd+Shift+W so Cmd+W closes the active tab, not
         // the window. On non-mac, keep Quit here.
@@ -426,20 +435,77 @@ function buildAppMenu() {
       ]
     },
     { role: 'windowMenu' },
-    // There is no app menu outside macOS, so the licenses live under Help there.
+    // There is no app menu outside macOS, so About and the licenses live under Help there.
     ...(isMac
       ? []
-      : [{ role: 'help', submenu: [{ label: 'Third-Party Licenses', click: () => showThirdPartyLicenses() }] }])
+      : [
+          {
+            role: 'help',
+            submenu: [
+              { label: `About ${app.name}`, click: () => showAbout() },
+              { label: 'Third-Party Licenses', click: () => showThirdPartyLicenses() }
+            ]
+          }
+        ])
   ];
   return Menu.buildFromTemplate(template);
 }
 
-function closeTabOrLicensesWindow() {
-  if (licensesWindow && !licensesWindow.isDestroyed() && licensesWindow.isFocused()) {
-    licensesWindow.close();
-    return;
+function closeTabOrAuxWindow() {
+  for (const win of [aboutWindow, licensesWindow]) {
+    if (win && !win.isDestroyed() && win.isFocused()) {
+      win.close();
+      return;
+    }
   }
   closeTab(activeTabId);
+}
+
+// Own About window instead of `role: 'about'`: the standard macOS panel shows
+// a single `Version X (Y)` line, and the About text here is two lines —
+// `Version N.N.N` and the build time in the viewer's local time zone with its
+// abbreviation, e.g. `(2026-12-03 10:20 JST)`. The text is computed here and
+// passed in the query string, so the page needs no preload and no Node; it
+// gets the same locked-down webPreferences as the licenses window.
+let aboutPending = false;
+async function showAbout() {
+  if (aboutWindow && !aboutWindow.isDestroyed()) {
+    aboutWindow.focus();
+    return;
+  }
+  // Guards a double click while `date` is still running.
+  if (aboutPending) return;
+  aboutPending = true;
+  let built;
+  try {
+    built = await buildLine(BUILT_AT);
+  } finally {
+    aboutPending = false;
+  }
+  aboutWindow = new BrowserWindow({
+    width: 340,
+    height: 180,
+    resizable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    title: `About ${app.name}`,
+    backgroundColor: '#1c1d20',
+    webPreferences: {
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true
+    }
+  });
+  aboutWindow.setMenuBarVisibility(false);
+  aboutWindow.on('closed', () => {
+    aboutWindow = null;
+  });
+  aboutWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  aboutWindow.webContents.on('will-navigate', (event) => event.preventDefault());
+  aboutWindow.loadFile(path.join(__dirname, 'about.html'), {
+    query: { name: app.name, version: versionLine(pkg.version), built }
+  });
 }
 
 // Shows THIRD-PARTY-NOTICES.txt as plain text in its own window. The page is a
