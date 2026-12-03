@@ -165,7 +165,7 @@ collected in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt), which is packag
 the app. To read it from the app:
 
 - macOS: **Side by Side Browser > Third-Party Licenses** (right below About)
-- Windows / Linux: **Help > Third-Party Licenses**
+- Windows / Linux: **Help > Third-Party Licenses** (right below **Help > About Side by Side Browser**)
 - Command line: `--license` prints it and exits. On macOS run the binary directly
   (`open --args` does not show the output):
   `"/Applications/Side by Side Browser.app/Contents/MacOS/Side by Side Browser" --license`

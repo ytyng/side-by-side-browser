@@ -253,6 +253,8 @@ jobs:
           # so strip it (a no-op if the secret is stored without the prefix).
           IDENTITY="${APPLE_SIGNING_IDENTITY#Developer ID Application: }"
           pnpm run tw:build
+          # Unix seconds for the About window (src/build-info.json, packed with src/).
+          pnpm run build-info
           # Electron 42 has no postinstall: node_modules/electron/dist is downloaded on
           # first use. mac.extraResources copies LICENSES.chromium.html from there, and
           # electron-builder skips a missing source with only a log line.
@@ -335,6 +337,8 @@ jobs:
         shell: bash
         run: |
           pnpm run tw:build
+          # Unix seconds for the About window (src/build-info.json, packed with src/).
+          pnpm run build-info
           pnpm exec electron-builder --publish never
 
       # Hand the binaries to the publish job instead of letting each matrix leg push to
